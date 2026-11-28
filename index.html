@@ -401,7 +401,7 @@
 <header>
   <div class="nav">
     <a class="brand" href="#" onclick="goHome(); return false;">
-      数学<span>の家</span>
+      我的<span>博客</span>
     </a>
     <div class="nav-right">
       <a class="nav-link" href="/chat.html">讨论区</a>
@@ -419,9 +419,8 @@
   <!-- 列表页 -->
   <div id="list">
     <div class="hero">
-      <h1>数学の家</h1>
-      <p>作者: 李金城</p>
-      <p>这里可以学习很多的数学知识, 我们一起努力吧</p>
+      <h1>你好，欢迎来到我的博客</h1>
+      <p>记录学习、生活，还有我的小想法。</p>
     </div>
 
     <div class="filter-hint" id="filterHint">
@@ -543,6 +542,15 @@
     document.querySelectorAll('.cat-item.open').forEach(el => el.classList.remove('open'));
   }
 
+  // 只关闭同一个父级下的兄弟项，保留祖先的展开状态
+  function closeSiblings(li) {
+    const parent = li.parentElement;
+    if (!parent) return;
+    Array.from(parent.children).forEach(sib => {
+      if (sib !== li) sib.classList.remove('open');
+    });
+  }
+
   // ====== 分类点击与筛选 ======
   function bindCategoryEvents() {
     const menu = document.getElementById('catMenu');
@@ -556,15 +564,14 @@
       const hasSub = li.querySelector(':scope > .cat-sub');
 
       if (hasSub) {
-        // 有子菜单：切换展开 / 收起
+        // 有子菜单：只切换当前项，关闭同级兄弟，不动祖先
         const wasOpen = li.classList.contains('open');
-        closeAllDropdowns();
-        if (!wasOpen) li.classList.add('open');
+        closeSiblings(li);
+        li.classList.toggle('open', !wasOpen);
       } else {
-        // 叶子节点：执行筛选
-        const path = link.dataset.path || '';
+        // 叶子节点：收起所有下拉，执行筛选
         closeAllDropdowns();
-        filterByCategory(path);
+        filterByCategory(link.dataset.path || '');
       }
     });
 
