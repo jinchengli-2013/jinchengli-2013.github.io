@@ -79,7 +79,7 @@
   .nav {
     max-width: 860px;
     margin: 0 auto;
-    padding: 16px 24px;
+    padding: 16px 24px 6px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -124,6 +124,82 @@
   }
   .theme-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
 
+  /* ========== 分类导航（书签式多级菜单） ========== */
+  .cat-bar {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 0 24px 10px;
+  }
+  .cat-menu {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+  }
+  .cat-item { position: relative; flex: none; }
+
+  .cat-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    font-size: 14px;
+    color: var(--text-soft);
+    text-decoration: none;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+    transition: color .2s, background .2s;
+  }
+  .cat-link:hover { color: var(--accent); background: var(--accent-soft); }
+  .cat-link.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+  .cat-link .caret {
+    display: inline-block;
+    font-size: 9px;
+    opacity: .7;
+    transition: transform .2s;
+  }
+  .cat-item.open > .cat-link .caret { transform: rotate(90deg); }
+
+  /* 下拉卡片 */
+  .cat-sub {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 170px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-hover);
+    z-index: 50;
+  }
+  .cat-item.open > .cat-sub { display: block; }
+
+  .cat-sub .cat-link {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 13px;
+    padding: 7px 10px;
+  }
+
+  /* 三级菜单向右展开 */
+  .cat-sub .cat-sub {
+    top: -6px;
+    left: calc(100% + 6px);
+  }
+
   /* ========== 主容器 ========== */
   main {
     max-width: 860px;
@@ -146,6 +222,35 @@
     font-size: 16px;
     margin: 0;
   }
+
+  /* ========== 当前筛选提示 ========== */
+  .filter-hint {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 18px;
+    font-size: 14px;
+    color: var(--text-soft);
+  }
+  .filter-hint.show { display: flex; }
+  .filter-hint .chip {
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 3px 12px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .filter-hint button {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-soft);
+    font-size: 13px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color .2s, border-color .2s;
+  }
+  .filter-hint button:hover { color: var(--accent); border-color: var(--accent); }
 
   /* ========== 文章列表 ========== */
   .post-grid {
@@ -184,6 +289,15 @@
     margin: 0;
     color: var(--text-soft);
     font-size: 15px;
+  }
+  .post-card .cat-tag {
+    display: inline-block;
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--text-soft);
+    background: var(--code-bg);
+    padding: 2px 9px;
+    border-radius: 6px;
   }
 
   /* ========== 文章阅读页 ========== */
@@ -269,8 +383,15 @@
   @media (max-width: 640px) {
     .hero h1 { font-size: 30px; }
     article { padding: 26px 22px; }
-    .nav { padding: 14px 18px; }
+    .nav { padding: 14px 18px 4px; }
+    .cat-bar { padding: 0 18px 8px; }
     main { padding: 24px 18px 60px; }
+
+    /* 窄屏三级菜单改为向下展开，避免超出屏幕 */
+    .cat-sub .cat-sub {
+      top: calc(100% + 4px);
+      left: 0;
+    }
   }
 </style>
 </head>
@@ -279,13 +400,18 @@
 
 <header>
   <div class="nav">
-    <a class="brand" href="#" onclick="showList(); return false;">
-      我的<span>博客</span>
+    <a class="brand" href="#" onclick="goHome(); return false;">
+      数学<span>の家</span>
     </a>
     <div class="nav-right">
       <a class="nav-link" href="/chat.html">讨论区</a>
       <button class="theme-btn" onclick="toggleTheme()" id="themeBtn">🌙 暗色</button>
     </div>
+  </div>
+
+  <!-- 分类导航（由 posts.json 自动生成） -->
+  <div class="cat-bar">
+    <ul class="cat-menu" id="catMenu"></ul>
   </div>
 </header>
 
@@ -293,9 +419,16 @@
   <!-- 列表页 -->
   <div id="list">
     <div class="hero">
-      <h1>你好，欢迎来到我的博客</h1>
-      <p>记录学习、生活，还有我的小想法。</p>
+      <h1>数学の家</h1>
+      <p>作者: 李金城</p>
+      <p>这里可以学习很多的数学知识, 我们一起努力吧</p>
     </div>
+
+    <div class="filter-hint" id="filterHint">
+      当前分类：<span class="chip" id="filterName"></span>
+      <button onclick="goHome()">查看全部</button>
+    </div>
+
     <div class="post-grid" id="postGrid">
       <div class="loading">正在加载文章列表...</div>
     </div>
@@ -311,6 +444,172 @@
 <script>
   // ====== 全局变量 ======
   let posts = [];
+  let activePath = '';          // 当前选中的分类路径，空字符串表示“全部”
+
+  // ====== 分类工具 ======
+  // 把 "技术/前端" 或 ["技术","前端"] 统一成数组
+  function normalizeCategory(cat) {
+    if (!cat) return [];
+    if (Array.isArray(cat)) {
+      return cat.map(s => String(s).trim()).filter(Boolean);
+    }
+    return String(cat).split('/').map(s => s.trim()).filter(Boolean);
+  }
+
+  function categoryText(cat) {
+    return normalizeCategory(cat).join(' / ');
+  }
+
+  // 从文章列表构建多级分类树（Map 保证顺序）
+  function buildCategoryTree(list) {
+    const root = new Map();
+    list.forEach(p => {
+      const parts = normalizeCategory(p.category);
+      if (!parts.length) return;
+      let level = root;
+      let path = [];
+      parts.forEach(part => {
+        path = path.concat(part);
+        if (!level.has(part)) {
+          level.set(part, { name: part, path: path.slice(), children: new Map() });
+        }
+        level = level.get(part).children;
+      });
+    });
+    return root;
+  }
+
+  // ====== 渲染分类菜单 ======
+  function renderCategoryMenu(tree) {
+    const menu = document.getElementById('catMenu');
+    menu.innerHTML = '';
+
+    // 第一项：全部
+    const allLi = document.createElement('li');
+    allLi.className = 'cat-item';
+    const allLink = document.createElement('a');
+    allLink.className = 'cat-link active';
+    allLink.dataset.path = '';
+    allLink.textContent = '全部';
+    allLi.appendChild(allLink);
+    menu.appendChild(allLi);
+
+    tree.forEach(node => menu.appendChild(renderCatNode(node)));
+  }
+
+  function renderCatNode(node) {
+    const li = document.createElement('li');
+    li.className = 'cat-item';
+
+    const hasChildren = node.children.size > 0;
+    const a = document.createElement('a');
+    a.className = 'cat-link';
+    a.dataset.path = node.path.join('/');
+
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = node.name;
+    a.appendChild(nameSpan);
+
+    if (hasChildren) {
+      const caret = document.createElement('span');
+      caret.className = 'caret';
+      caret.textContent = '▶';
+      a.appendChild(caret);
+    }
+    li.appendChild(a);
+
+    if (hasChildren) {
+      const sub = document.createElement('ul');
+      sub.className = 'cat-sub';
+
+      // 子菜单第一项：查看该父分类下的全部文章
+      const allLi = document.createElement('li');
+      allLi.className = 'cat-item';
+      const allLink = document.createElement('a');
+      allLink.className = 'cat-link';
+      allLink.dataset.path = node.path.join('/');
+      allLink.textContent = '全部「' + node.name + '」';
+      allLi.appendChild(allLink);
+      sub.appendChild(allLi);
+
+      node.children.forEach(child => sub.appendChild(renderCatNode(child)));
+      li.appendChild(sub);
+    }
+
+    return li;
+  }
+
+  function closeAllDropdowns() {
+    document.querySelectorAll('.cat-item.open').forEach(el => el.classList.remove('open'));
+  }
+
+  // ====== 分类点击与筛选 ======
+  function bindCategoryEvents() {
+    const menu = document.getElementById('catMenu');
+
+    menu.addEventListener('click', e => {
+      const link = e.target.closest('.cat-link');
+      if (!link) return;
+      e.preventDefault();
+
+      const li = link.parentElement;
+      const hasSub = li.querySelector(':scope > .cat-sub');
+
+      if (hasSub) {
+        // 有子菜单：切换展开 / 收起
+        const wasOpen = li.classList.contains('open');
+        closeAllDropdowns();
+        if (!wasOpen) li.classList.add('open');
+      } else {
+        // 叶子节点：执行筛选
+        const path = link.dataset.path || '';
+        closeAllDropdowns();
+        filterByCategory(path);
+      }
+    });
+
+    // 点击页面其他位置收起下拉
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.cat-bar')) closeAllDropdowns();
+    });
+  }
+
+  function filterByCategory(path) {
+    activePath = path || '';
+
+    // 更新菜单高亮
+    document.querySelectorAll('.cat-link').forEach(el => {
+      el.classList.toggle('active', (el.dataset.path || '') === activePath);
+    });
+
+    // 渲染列表
+    if (activePath === '') {
+      renderList(posts);
+    } else {
+      const filtered = posts.filter(p => {
+        const catPath = normalizeCategory(p.category).join('/');
+        return catPath === activePath || catPath.startsWith(activePath + '/');
+      });
+      renderList(filtered);
+    }
+
+    // 更新筛选提示
+    const hint = document.getElementById('filterHint');
+    const nameEl = document.getElementById('filterName');
+    if (activePath === '') {
+      hint.classList.remove('show');
+    } else {
+      hint.classList.add('show');
+      nameEl.textContent = activePath.split('/').join(' / ');
+    }
+
+    showList();
+  }
+
+  function goHome() {
+    closeAllDropdowns();
+    filterByCategory('');
+  }
 
   // ====== 加载文章索引 ======
   async function loadPostsIndex() {
@@ -319,7 +618,11 @@
       const res = await fetch('posts.json?t=' + Date.now());
       if (!res.ok) throw new Error('Index not found');
       posts = await res.json();
-      renderList();
+
+      // 构建并渲染分类导航
+      renderCategoryMenu(buildCategoryTree(posts));
+
+      renderList(posts);
     } catch (e) {
       console.error('加载 posts.json 失败:', e);
       grid.innerHTML = '<div class="loading">😥 加载文章列表失败，请检查 posts.json 是否存在。</div>';
@@ -327,24 +630,41 @@
   }
 
   // ====== 渲染文章列表 ======
-  function renderList() {
+  function renderList(list) {
     const grid = document.getElementById('postGrid');
-    if (posts.length === 0) {
-      grid.innerHTML = '<div class="loading">还没有文章，快去写一篇吧！</div>';
+    if (!list || list.length === 0) {
+      grid.innerHTML = activePath
+        ? '<div class="loading">这个分类下还没有文章。</div>'
+        : '<div class="loading">还没有文章，快去写一篇吧！</div>';
       return;
     }
-    grid.innerHTML = posts.map((p, i) => `
-      <div class="post-card" onclick="openPost(${i})">
-        <span class="date">${p.date}</span>
-        <h2>${p.title}</h2>
-        <p>${p.desc || ''}</p>
-      </div>
-    `).join('');
+
+    grid.innerHTML = list.map(p => {
+      const file = String(p.file || '').replace(/"/g, '&quot;');
+      const cat = categoryText(p.category);
+      return `
+        <div class="post-card" data-file="${file}">
+          <span class="date">${p.date || ''}</span>
+          <h2>${p.title || '无标题'}</h2>
+          <p>${p.desc || ''}</p>
+          ${cat ? `<span class="cat-tag">${cat}</span>` : ''}
+        </div>
+      `;
+    }).join('');
   }
 
+  // 事件委托：点击卡片打开文章
+  document.getElementById('postGrid').addEventListener('click', e => {
+    const card = e.target.closest('.post-card');
+    if (!card) return;
+    openPost(card.dataset.file);
+  });
+
   // ====== 打开文章 ======
-  async function openPost(index) {
-    const post = posts[index];
+  async function openPost(file) {
+    const post = posts.find(p => p.file === file);
+    if (!post) return;
+
     document.getElementById('list').style.display = 'none';
     const reader = document.getElementById('reader');
     reader.style.display = 'block';
@@ -443,6 +763,8 @@
     const saved = localStorage.getItem('blog-theme')
       || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     applyTheme(saved);
+
+    bindCategoryEvents();
     loadPostsIndex();
   })();
 </script>
