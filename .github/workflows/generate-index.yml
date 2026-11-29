@@ -3,7 +3,7 @@ name: Generate Posts Index
 on:
   push:
     paths:
-      - 'posts/**.md'
+      - 'posts/*.md'
   workflow_dispatch:
 
 jobs:
@@ -16,30 +16,89 @@ jobs:
 
       - name: Generate posts.json
         run: |
-          node -e "
+          cat > /tmp/generate-posts-index.js <<'EOF'
           const fs = require('fs');
           const path = require('path');
+
           const dir = 'posts';
+          if (!fs.existsSync(dir)) {
+            fs.writeFileSync('posts.json', '[]');
+            console.log('posts 目录不存在，已生成空 posts.json');
+            process.exit(0);
+          }
+
           const files = fs.readdirSync(dir).filter(f => f.endsWith('.md'));
+
+          // 解析 front matter：只处理单行 key: value，值可为 JSON 字符串/数组或裸值
+          function parseFrontMatter(raw) {
+            const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+            if (!m) return { data: {}, body: raw };
+
+            const data = {};
+            m[1].split(/\r?\n/).forEach(line => {
+              const idx = line.indexOf(':');
+              if (idx <= 0) return;
+              const key = line.slice(0, idx).trim();
+              let val = line.slice(idx + 1).trim();
+              if (!key) return;
+
+              // 双引号字符串 / JSON 数组
+              if ((val.startsWith('"') && val.endsWith('"')) ||
+                  (val.startsWith('[') && val.endsWith(']'))) {
+                try { val = JSON.parse(val); } catch (_) { /* 保留原值 */ }
+              } else if (val.startsWith("'") && val.endsWith("'")) {
+                val = val.slice(1, -1);
+              }
+              data[key] = val;
+            });
+
+            return { data, body: raw.slice(m[0].length) };
+          }
+
           const posts = files.map(f => {
             const full = path.join(dir, f);
             const raw = fs.readFileSync(full, 'utf8');
-            const titleMatch = raw.match(/^#\s+(.+)$/m);
-            const dateMatch = f.match(/^(\d{4}-\d{2}-\d{2})/);
             const stat = fs.statSync(full);
-            return {
-              title: titleMatch ? titleMatch[1] : f.replace('.md',''),
-              date: dateMatch ? dateMatch[1] : stat.mtime.toISOString().slice(0,10),
-              file: 'posts/' + f
-            };
-          }).sort((a,b) => b.date.localeCompare(a.date));
+            const { data, body } = parseFrontMatter(raw);
+
+            // 标题：front matter > 正文首个 # 标题 > 文件名
+            let title = data.title;
+            if (!title) {
+              const titleMatch = body.match(/^#\s+(.+)$/m);
+              title = titleMatch ? titleMatch[1].trim() : f.replace(/\.md$/, '');
+            }
+
+            // 日期：front matter > 文件名前缀 > 文件修改时间
+            let date = data.date;
+            if (!date) {
+              const dateMatch = f.match(/^(\d{4}-\d{2}-\d{2})/);
+              date = dateMatch ? dateMatch[1] : stat.mtime.toISOString().slice(0, 10);
+            }
+
+            // 字段顺序与上传工具保持一致，减少无意义的 diff
+            const post = { title, date };
+            if (data.desc) post.desc = data.desc;
+            post.file = 'posts/' + f;
+            if (data.category) post.category = data.category;
+            return post;
+          }).sort((a, b) => {
+            const byDate = String(b.date).localeCompare(String(a.date));
+            return byDate !== 0 ? byDate : String(b.file).localeCompare(String(a.file));
+          });
+
           fs.writeFileSync('posts.json', JSON.stringify(posts, null, 2));
-          "
+          console.log(`Generated posts.json with ${posts.length} posts`);
+          EOF
+          node /tmp/generate-posts-index.js
 
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add posts.json
-          git diff --cached --quiet || git commit -m "Auto-update posts index"
+          if git diff --cached --quiet; then
+            echo "posts.json 无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "Auto-update posts index"
           git push
